@@ -5,6 +5,7 @@ import html
 import json
 import logging
 import math
+import os
 import re
 import secrets
 import shutil
@@ -2413,10 +2414,39 @@ def create_bot() -> Bot:
     )
 
 
+async def _start_healthcheck_server() -> Any:
+    """Render / Koyeb Web Service uchun yengil HTTP healthcheck (PORT berilganda)."""
+    raw_port = os.getenv("PORT", "").strip()
+    if not raw_port:
+        return None
+    try:
+        port = int(raw_port)
+    except ValueError:
+        logger.warning("PORT noto'g'ri formatda: %s", raw_port)
+        return None
+
+    from aiohttp import web
+
+    async def _health_handler(_request: web.Request) -> web.Response:
+        return web.Response(text="OK - All-in-One Telegram Bot is running")
+
+    app = web.Application()
+    app.router.add_get("/", _health_handler)
+    app.router.add_get("/health", _health_handler)
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    logger.info("HTTP Healthcheck server ishga tushdi: http://0.0.0.0:%s/health", port)
+    return runner
+
+
 async def main() -> None:
     global MTPROTO_CLIENT, FAST_UPLOADER
     _prepare_download_root()
     _load_persistent_cache()
+    health_runner = await _start_healthcheck_server()
     bot = create_bot()
     dp = Dispatcher()
     dp.include_router(router)
@@ -2447,6 +2477,8 @@ async def main() -> None:
         await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
+        if health_runner is not None:
+            await health_runner.cleanup()
         await close_shazam_client()
         if FAST_UPLOADER is not None:
             await FAST_UPLOADER.close()
