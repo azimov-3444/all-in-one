@@ -1,0 +1,13 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+cookies.txt
+downloads/
+telegram-bot-api-data/
+bot_mtproto_session*
+media_cache.json
+*.session
+*.session-journal
+*.log
